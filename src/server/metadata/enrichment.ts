@@ -3,18 +3,18 @@ import type { MetadataStore } from './store';
 import type { BookEdition, SeriesMetadata, VolumeCover } from '../../shared/metadata';
 import type { VolumeExtras } from './volumes';
 import { normalizeTitle } from './inference';
-import { volumeNumber } from './volumes';
+import { parseVolumeRange, volumeNumber } from './volumes';
 
 type DexManga = { id: string; attributes: { title: Record<string, string>; altTitles: Record<string, string>[]; links?: Record<string, string> } };
 type DexCover = { attributes: { volume: string | null; locale: string; fileName: string } };
 type SearchBook = { title: string; author_name?: string[]; edition_key?: string[] };
 type Edition = { title: string; subtitle?: string; languages?: { key: string }[]; isbn_13?: string[]; isbn_10?: string[]; publishers?: string[]; publish_date?: string; number_of_pages?: number; covers?: number[] };
 export function editionVolume(title: string) {
-  const match = /(?:\b(?:vol(?:ume)?\.?|book)\s*|\s)(\d+)(?:\s*\[.*\]|\s*\(.*\))?\s*$/i.exec(title);
-  return match ? volumeNumber(match[1]) : null;
+  const match = /(?:\b(?:vol(?:ume)?\.?|book)\s*|\s)(\d+(?:\s*[-–]\s*\d+)?)(?:\s*\[.*\]|\s*\(.*\))?\s*$/i.exec(title);
+  return match ? parseVolumeRange(match[1])?.label ?? null : null;
 }
 function editionTitle(title: string) {
-  return normalizeTitle(title.replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/(?:\b(?:vol(?:ume)?\.?|book)\s*|\s)\d+\s*$/i, '').trim());
+  return normalizeTitle(title.replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/(?:\b(?:vol(?:ume)?\.?|book)\s*|\s)\d+(?:\s*[-–]\s*\d+)?\s*$/i, '').replace(/\b(?:the\s+)?omnibus\b\s*$/i, '').trim());
 }
 export function validEdition(book: Edition, series: SeriesMetadata, volume: string | null) {
   if (!book || typeof book !== 'object' || typeof book.title !== 'string' || !Array.isArray(book.languages)) return false;
@@ -62,12 +62,12 @@ export class VolumeEnricher {
       if (!node.metadata?.series) return;
       const series = node.metadata.series;
       const group = groups.get(series.id) ?? { series, volumes: new Set<string | null>() };
-      group.volumes.add(volumeNumber(node.metadata.volume)); groups.set(series.id, group);
+      group.volumes.add(parseVolumeRange(node.metadata.volume)?.label ?? null); groups.set(series.id, group);
     });
     visit(this.store.enrich(await this.catalog()));
     for (const { series, volumes } of groups.values()) {
       const old = this.store.extras(series.id);
-      const signature = 'v2:' + [...volumes].sort().join(',');
+      const signature = 'v3:' + [...volumes].sort().join(',');
       if (old && old.retryAt > Date.now() && (old as VolumeExtras & { signature?: string }).signature === signature) continue;
       let covers = old?.covers ?? []; let editions = old?.editions ?? []; let mangaDexUrl = old?.mangaDexUrl;
       const errors: string[] = [];

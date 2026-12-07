@@ -1,17 +1,24 @@
 import type { FileDetails, MetadataOverride, ComicMetadata, SeriesMetadata } from '../../shared/metadata';
 
+const normalizeSeparators = (name: string) => name.replace(/\.cbz$/i, '').replace(/[_]+/g, ' ').replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
+const normalizeRange = (value: string) => value.replace(/\s*[-–]\s*/g, '-').replace(/\s+/g, '');
+
 export function cleanTitle(name: string): string {
-  return name.replace(/\.cbz$/i, '').replace(/\([^)]*\)|\[[^\]]*\]/g, '')
-    .replace(/\b(?:vol(?:ume)?\.?|v|chap(?:ter)?\.?|ch\.?|c|part)\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?/gi, '')
-    .replace(/[_]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').trim() || name.replace(/\.cbz$/i, '');
+  return normalizeSeparators(name).replace(/\([^)]*\)|\[[^\]]*\]/g, '')
+    .replace(/\b(?:vol(?:ume)?|v|chap(?:ter)?|ch|c|part|pt)\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?/gi, '')
+    .replace(/\s+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').trim() || name.replace(/\.cbz$/i, '');
 }
 export function inferDetails(name: string): FileDetails {
-  const take = (pattern: RegExp) => pattern.exec(name)?.[1]?.replace(/\s+/g, '');
+  const normalized = normalizeSeparators(name);
+  const take = (pattern: RegExp) => {
+    const value = pattern.exec(normalized)?.[1];
+    return value ? normalizeRange(value) : undefined;
+  };
   const result: FileDetails = {};
   const candidates: FileDetails = {
-    volume: take(/\b(?:vol(?:ume)?\.?|v)\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?)/i),
-    chapter: take(/\b(?:chap(?:ter)?\.?|ch\.?|c)\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?)/i),
-    part: take(/\bpart\s*(\d+)/i), year: take(/[([]((?:19|20)\d{2})[)\]]/),
+    volume: take(/\b(?:vol(?:ume)?|v)\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?)/i),
+    chapter: take(/\b(?:chap(?:ter)?|ch|c)\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?)/i),
+    part: take(/\b(?:part|pt)\s*(\d+)/i), year: take(/[([]((?:19|20)\d{2})[)\]]/),
     language: take(/[([](English|Japanese|French|Spanish|German|Italian)[)\]]/i),
     edition: take(/\b(Omnibus|Digital|Deluxe|Uncensored|Colorized)\b/i),
   };

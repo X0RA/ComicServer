@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CatalogFolder } from '../../shared/catalog';
 
-import { groupComics, type CatalogComic as Comic, type CatalogSeries } from '../catalog-groups';
+import { groupComics, groupVolumeParts, type CatalogComic as Comic, type CatalogSeries, type CatalogVolumeGroup } from '../catalog-groups';
 function comicsIn(folder: CatalogFolder, path: string[] = [], remote = false): Comic[] {
   return folder.children.flatMap(child => child.type === 'folder'
     ? comicsIn(child, [...path, child.name], remote || child.id === 'putio-root')
@@ -78,9 +78,56 @@ function SeriesCard({ group }: { group: CatalogSeries }) {
       </div>
     </details>
     <ul aria-label={`${title} files`} className="border-t border-[#504945]">
-      {group.files.map(comic => <ComicRow key={comic.id} file={comic} />)}
+      {groupVolumeParts(group.files).map(item => item.kind === 'parts'
+        ? <VolumePartsRow key={item.key} item={item} />
+        : <ComicRow key={item.file.id} file={item.file} />)}
     </ul>
   </article>;
+}
+
+function coverCandidates(file: Comic) {
+  const meta = file.metadata;
+  const publication = meta?.publication;
+  const edition = publication?.edition;
+  const useEditionCover = !!edition?.cover && publication?.cover?.language !== 'en';
+  const volumeCover = publication?.cover ? { url: publication.cover.url, label: `Volume cover · ${publication.cover.language}` } : null;
+  const editionCover = edition?.cover ? { url: edition.cover, label: 'Suggested English release cover' } : null;
+  return [
+    ...(useEditionCover ? [editionCover, volumeCover] : [volumeCover, editionCover]),
+    meta?.series?.cover ? { url: meta.series.cover, label: 'Series cover (volume artwork unavailable)' } : null,
+  ].filter((candidate): candidate is { url: string; label: string } => !!candidate);
+}
+
+function VolumePartsRow({ item }: { item: Extract<CatalogVolumeGroup, { kind: 'parts' }> }) {
+  const first = item.files[0];
+  const meta = first.metadata;
+  const publication = meta?.publication;
+  const edition = publication?.edition;
+  const totalBytes = item.files.reduce((total, file) => total + file.size, 0);
+  const sources = [...new Set(item.files.map(file => file.source === 'putio' ? 'put.io' : 'Local'))].join(' + ');
+  const details = [sources, `${item.files.length} parts`, meta?.year, meta?.language, meta?.edition, size(totalBytes)].filter(Boolean).join(' · ');
+  return <li className="border-b border-[#3c3836] px-4 py-3 last:border-0 sm:px-5">
+    <div className="flex items-start gap-3">
+      <CoverImage candidates={coverCandidates(first)} alt={`Vol. ${item.volume} cover`} className="h-20 w-14 shrink-0 rounded object-cover" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-[#ebdbb2]">Vol. {item.volume}</p>
+        <p className="mt-1 text-xs text-[#928374]">{details}</p>
+        <ul aria-label={`Vol. ${item.volume} parts`} className="mt-2.5 divide-y divide-[#3c3836] rounded border border-[#504945] bg-[#282828]/60">
+          {item.files.map(part => <li key={part.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
+            <a href={part.link} title={part.name} className="min-w-0 truncate text-[#ebdbb2] hover:text-[#b8bb26]">Part {part.metadata?.part} <span className="text-[#928374]">↗</span></a>
+            <div className="flex shrink-0 items-center gap-3 text-[#928374]">
+              <span className="tabular-nums">{size(part.size)}</span>
+              <Link to={`/metadata?q=${encodeURIComponent(part.name)}`} className="hover:text-[#ebdbb2]" aria-label={`Edit metadata for ${part.name}`}>Edit</Link>
+            </div>
+          </li>)}
+        </ul>
+      </div>
+    </div>
+    {(edition || publication?.cover) && <details className="mt-2 text-xs text-[#928374]"><summary className="cursor-pointer hover:text-[#bdae93]">Volume details</summary><div className="mt-3 space-y-3">
+      {edition && <div className="space-y-1 rounded border border-[#504945] p-3"><p className="text-[#bdae93]">Suggested English release · {edition.title}</p><p>{[edition.publishers.join(', '), edition.published, edition.pages && `${edition.pages} print pages`].filter(Boolean).join(' · ')}</p>{!!edition.isbn.length && <p>ISBN: {edition.isbn.join(', ')}</p>}<a href={edition.url} target="_blank" rel="noreferrer" className="inline-block pt-1 text-[#83a598] hover:underline">Open Library ↗</a></div>}
+      {publication?.cover && <p>Volume cover: MangaDex · {publication.cover.language === 'en' ? 'English' : publication.cover.language === 'ja' ? 'Japanese' : publication.cover.language}</p>}
+    </div></details>}
+  </li>;
 }
 
 function ComicRow({ file }: { file: Comic }) {
@@ -88,10 +135,7 @@ function ComicRow({ file }: { file: Comic }) {
   const label = [meta?.volume && `Vol. ${meta.volume}`, meta?.chapter && `Ch. ${meta.chapter}`, meta?.part && `Part ${meta.part}`].filter(Boolean).join(' · ') || file.displayName || file.name;
   const publication = meta?.publication;
   const edition = publication?.edition;
-  const useEditionCover = !!edition?.cover && publication?.cover?.language !== 'en';
-  const volumeCover = publication?.cover ? { url: publication.cover.url, label: `Volume cover · ${publication.cover.language}` } : null;
-  const editionCover = edition?.cover ? { url: edition.cover, label: 'Suggested English release cover' } : null;
-  const candidates = [ ...(useEditionCover ? [editionCover, volumeCover] : [volumeCover, editionCover]), meta?.series?.cover ? { url: meta.series.cover, label: 'Series cover (volume artwork unavailable)' } : null ].filter((candidate): candidate is { url: string; label: string } => !!candidate);
+  const candidates = coverCandidates(file);
   const details = [meta?.year, meta?.language, meta?.edition, size(file.size)].filter(Boolean).join(' · ');
   return <li className="border-b border-[#3c3836] px-4 py-3 last:border-0 sm:px-5">
     <div className="flex items-start justify-between gap-3">

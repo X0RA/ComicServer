@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import { publicationFor, volumeNumber } from '../../src/server/metadata/volumes';
+import { parseVolumeRange, publicationFor, volumeNumber } from '../../src/server/metadata/volumes';
 import { editionVolume, validEdition } from '../../src/server/metadata/enrichment';
-import { describeComic } from '../../src/server/metadata/inference';
+import { describeComic, inferDetails } from '../../src/server/metadata/inference';
 import { type SeriesMetadata } from '../../src/shared/metadata';
 import { type VolumeExtras } from '../../src/server/metadata/volumes';
 const series = { id: 1, title: { english: 'Goodnight Punpun', romaji: 'Oyasumi Punpun', native: null }, synonyms: [], tags: [] } as unknown as SeriesMetadata;
@@ -20,6 +20,45 @@ test('different release numbering does not silently map English omnibuses onto o
   expect(publicationFor(describeComic('Punpun v1.cbz', null, series), data).cover?.url).toBe('japanese1');
   expect(publicationFor(describeComic('Punpun v1 (Omnibus).cbz', null, series), data).cover?.url).toBe('english1');
   expect(publicationFor(describeComic('Punpun v1 (French).cbz', null, series), data).cover).toBeNull();
+});
+
+test('underscore and dot separators parse volume ranges and parts, preserving decimal volumes', () => {
+  const homunculus = { ...series, id: 2, title: { english: 'Homunculus', romaji: 'Homunculus', native: null } };
+  const meta = describeComic('Homunculus_v05-06 - Part 01.cbz', 'Homunculus', homunculus);
+  expect(meta.volume).toBe('05-06');
+  expect(meta.part).toBe('01');
+  expect(meta.displayName).toBe('Homunculus — Vol. 05-06 — Part 01');
+  expect(inferDetails('Homunculus.v05-06.Pt.02.cbz')).toEqual({ volume: '05-06', part: '02' });
+  expect(inferDetails('Series_v1.5_ch02.5.cbz')).toEqual({ volume: '1.5', chapter: '02.5' });
+  expect(parseVolumeRange('05-06')).toEqual({ start: '5', end: '6', label: '5-6' });
+});
+
+test('volume ranges fall back to start-volume cover and match omnibus range editions without mis-matching single editions', () => {
+  const homunculus = { ...series, id: 2, title: { english: 'Homunculus', romaji: 'Homunculus', native: null } };
+  const data: VolumeExtras = {
+    covers: [
+      { volume: '1', language: 'en', source: 'mangadex', url: 'en-omnibus-1' },
+      { volume: '5', language: 'en', source: 'mangadex', url: 'en-omnibus-5' },
+      { volume: '5', language: 'ja', source: 'mangadex', url: 'ja-vol-5' },
+      { volume: '6', language: 'ja', source: 'mangadex', url: 'ja-vol-6' },
+      { volume: '7', language: 'ja', source: 'mangadex', url: 'ja-vol-7' },
+    ],
+    editions: [
+      { source: 'openlibrary', url: 'https://openlibrary.org/books/OL1M', title: 'Homunculus Vol. 5', volume: '5', language: 'eng', isbn: ['1'], publishers: ['Seven Seas'], published: '2024', pages: 200, cover: null },
+      { source: 'openlibrary', url: 'https://openlibrary.org/books/OL2M', title: 'Homunculus Omnibus Vol. 5-6', volume: '5-6', language: 'eng', isbn: ['2'], publishers: ['Seven Seas'], published: '2024', pages: 400, cover: null },
+    ],
+    fetchedAt: '',
+    retryAt: 0,
+  };
+  const meta = describeComic('Homunculus_v05-06 - Part 01.cbz', 'Homunculus', homunculus);
+  const pub = publicationFor(meta, data);
+  expect(pub.number).toBe('5-6');
+  expect(pub.part).toBe('01');
+  expect(pub.cover?.url).toBe('ja-vol-5');
+  expect(pub.edition?.volume).toBe('5-6');
+  expect(pub.edition?.isbn).toEqual(['2']);
+  expect(editionVolume('Homunculus Omnibus Vol. 5-6')).toBe('5-6');
+  expect(validEdition({ title: 'Homunculus Omnibus Vol. 5-6', languages: [{ key: '/languages/eng' }] }, homunculus, '5-6')).toBe(true);
 });
 test('edition verification requires English, matching title and volume', () => {
   const book = { title: 'Goodnight Punpun, Vol. 1', languages: [{ key: '/languages/eng' }] };
