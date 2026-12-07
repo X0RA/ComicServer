@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.data
+.serena
+dist
+docs
+node_modules
+public
+tests
+README.md
+compose.yml
+Dockerfile
+.dockerignore

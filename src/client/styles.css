@@ -1,0 +1,10 @@
+@import 'tailwindcss';
+:root { color-scheme: dark; background: #282828; color: #ebdbb2; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+a:focus-visible, button:focus-visible { outline: 1px solid #d79921; outline-offset: -2px; }
+.download-progress { appearance: none; accent-color: #b8bb26; }
+.download-progress::-webkit-progress-bar { background: #3c3836; }
+.download-progress::-webkit-progress-value { background: #b8bb26; transition: width 150ms linear; }
+.download-progress::-moz-progress-bar { background: #b8bb26; }
+.download-progress:indeterminate { background: linear-gradient(90deg, #3c3836 25%, #b8bb26 50%, #3c3836 75%); background-size: 200% 100%; animation: download-pulse 1.5s linear infinite; }
+@keyframes download-pulse { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .download-progress:indeterminate { animation: none; } }
