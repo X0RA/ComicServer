@@ -1,5 +1,5 @@
 import { resolve, sep, relative, basename } from 'node:path';
-import { readdir, stat, mkdir, rm, unlink } from 'node:fs/promises';
+import { readdir, stat, lstat, mkdir, rm, unlink } from 'node:fs/promises';
 import { publicPath, publishFile, localFileHeaders, publishing, assertAvailable, reservePaths } from './local-files';
 import { sameOrigin, readJson, RequestError } from '../http/request-policy';
 import { splitCbz } from './split-cbz';
@@ -9,12 +9,47 @@ import type { CatalogSource } from '../catalog/source';
 import type { MetadataStore } from '../metadata/store';
 import { downloadFile } from './downloads';
 
+export function createPublicFilesHandler(root: string) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: catalogCors });
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      return new Response('Method not allowed', { status: 405, headers: { ...catalogCors, Allow: 'GET, HEAD, OPTIONS' } });
+    }
+    let pathname: string;
+    try {
+      pathname = decodeURIComponent(new URL(request.url).pathname);
+    } catch {
+      return new Response('Bad request', { status: 400, headers: catalogCors });
+    }
+    if (!pathname.startsWith('/files/')) return new Response('Not found', { status: 404, headers: catalogCors });
+    const path = resolve(root, `.${pathname.slice(6)}`);
+    if (!path.startsWith(root + sep) || pathname.includes('\0')) {
+      return new Response('Not found', { status: 404, headers: catalogCors });
+    }
+    let safePath = path;
+    try { safePath = await publicPath(root, pathname.slice(7)); }
+    catch { return new Response('Not found', { status: 404, headers: catalogCors }); }
+    const file = Bun.file(safePath);
+    if (!(await file.exists())) {
+      return new Response('Not found', { status: 404, headers: catalogCors });
+    }
+    const headers: Record<string, string> = {
+      ...catalogCors,
+      ...localFileHeaders(basename(safePath)),
+      'Content-Length': String(file.size),
+      'Content-Type': file.type || 'application/octet-stream',
+    };
+    return new Response(request.method === 'HEAD' ? null : file, { headers });
+  };
+}
+
 export function createFilesHandler(root: string, catalogSource: CatalogSource, metadataStore: MetadataStore, filesChanged: () => void, maxDownloadBytes: number) {
   const localId = (path: string) => catalogId('file', relative(root, path).split(sep).join('/'));
+  const handlePublic = createPublicFilesHandler(root);
   const splitting = new Set<string>();
   const downloads = new Set<string>();
   return async (request: Request): Promise<Response | null> => {
-    if (new URL(request.url).pathname.startsWith('/files/') && request.method === 'OPTIONS') return new Response(null, { status: 204, headers: catalogCors });
+    if (new URL(request.url).pathname.startsWith('/files/') && request.method === 'OPTIONS') return handlePublic(request);
     if (request.method === "POST" && new URL(request.url).pathname === "/api/manage") {
       if (!sameOrigin(request)) {
         return new Response("Forbidden", { status: 403 });
@@ -90,9 +125,15 @@ export function createFilesHandler(root: string, catalogSource: CatalogSource, m
         const directory = await publicPath(root, relative);
         if (!(await stat(directory)).isDirectory()) return new Response("Not found", { status: 404 });
         const names = await readdir(directory, { withFileTypes: true });
-        const entries = names.filter(entry => entry.name !== "index.html" && !entry.name.startsWith(".") && !publishing.has(resolve(directory, entry.name)) && (entry.isDirectory() || entry.isFile()))
-          .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name))
-          .map(entry => ({ name: entry.name, type: entry.isDirectory() ? "directory" : "file", path: [relative, entry.name].filter(Boolean).join("/") }));
+        const filtered = names.filter(entry => entry.name !== "index.html" && !entry.name.startsWith(".") && !publishing.has(resolve(directory, entry.name)) && (entry.isDirectory() || entry.isFile()))
+          .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+        const entries = (await Promise.all(filtered.map(async entry => {
+          const path = [relative, entry.name].filter(Boolean).join("/");
+          if (entry.isDirectory()) return { name: entry.name, type: "directory" as const, path };
+          const info = await lstat(resolve(directory, entry.name)).catch(() => null);
+          if (!info || !info.isFile()) return null;
+          return { name: entry.name, type: "file" as const, path, size: info.size };
+        }))).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
         return Response.json(entries);
       } catch {
         return new Response("Not found", { status: 404 });
@@ -100,20 +141,6 @@ export function createFilesHandler(root: string, catalogSource: CatalogSource, m
     }
 
     if (!pathname.startsWith("/files/")) return null;
-    const base = root;
-    const path = resolve(base, `.${pathname.slice(6)}`);
-    if (!path.startsWith(base + sep) || pathname.includes("\0")) {
-      return new Response("Not found", { status: 404, headers: catalogCors });
-    }
-
-    let safePath = path;
-    try { safePath = await publicPath(root, pathname.slice(7)); }
-    catch { return new Response('Not found', { status: 404, headers: catalogCors }); }
-    const file = Bun.file(safePath);
-    if (!(await file.exists())) {
-      return new Response("Not found", { status: 404, headers: catalogCors });
-    }
-
-    return new Response(file, { headers: { ...catalogCors, ...localFileHeaders(basename(safePath)) } });
+    return handlePublic(request);
   };
 }

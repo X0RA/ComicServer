@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { adminFetch } from '../adminFetch';
 
 type Progress = { type: 'progress' | 'done'; filename: string; downloaded: number; total: number | null };
-const bytes = (value: number) => value < 1024 ? `${value} B` : value < 1024 ** 2 ? `${(value / 1024).toFixed(1)} KB` : `${(value / 1024 ** 2).toFixed(1)} MB`;
+const bytes = (value: number) => value < 1024 ? `${value} B` : value < 1024 ** 2 ? `${(value / 1024).toFixed(1)} KB` : value < 1024 ** 3 ? `${(value / 1024 ** 2).toFixed(1)} MB` : `${(value / 1024 ** 3).toFixed(2)} GB`;
 
-type Entry = { name: string; path: string; type: 'directory' | 'file' };
+type Entry = { name: string; path: string; type: 'directory' | 'file'; size?: number };
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 function decodeFolder(pathname: string): { folder: string[]; valid: boolean } {
   try {
@@ -51,7 +52,7 @@ export function LocalPage() {
     setProgress(null);
     setDownloading(action === 'download');
     try {
-      const response = await fetch('/api/manage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, path: target, ...extra }) });
+      const response = await adminFetch('/api/manage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, path: target, ...extra }) });
       if (action === 'download' && response.ok) {
         if (!response.body) throw new Error('No download progress received');
         const reader = response.body.getReader();
@@ -90,7 +91,7 @@ export function LocalPage() {
     if (!validPath) { setEntries([]); setStatus('Folder not found'); return; }
     const controller = new AbortController();
     setStatus('Loading…');
-    fetch(`/api/files/${encodePath(path)}`, { signal: controller.signal }).then(async response => {
+    adminFetch(`/api/files/${encodePath(path)}`, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error(response.status === 404 ? 'Folder not found' : 'Failed to load files');
       setEntries(await response.json());
       setStatus('');
@@ -188,7 +189,7 @@ export function LocalPage() {
     <section aria-label="Files" className="overflow-hidden rounded border border-[#504945] bg-[#32302f] text-sm">
       {path && <Link to={folder.length > 1 ? `/browse/${encodePath(folder.slice(0, -1).join('/'))}` : '/'} className="flex gap-3 border-b border-[#3c3836] px-4 py-3 text-[#928374] hover:bg-[#3c3836]"><span>↑</span><span>..</span></Link>}
       {status ? <p role="status" className="px-4 py-3 text-[#928374]">{status}</p> : entries.length ? entries.map(entry => {
-        const content = <><span className={entry.type === 'directory' ? 'text-[#d79921]' : 'text-[#83a598]'}>{entry.type === 'directory' ? '▸' : '·'}</span><span className="min-w-0 flex-1 break-all">{entry.name}</span>{entry.type === 'directory' && <span className="text-[#928374]">/</span>}</>;
+        const content = <><span className={entry.type === 'directory' ? 'text-[#d79921]' : 'text-[#83a598]'}>{entry.type === 'directory' ? '▸' : '·'}</span><span className="min-w-0 flex-1 break-all">{entry.name}</span>{entry.type === 'directory' ? <span className="text-[#928374]">/</span> : entry.size != null && <span className="shrink-0 text-xs tabular-nums text-[#928374]">{bytes(entry.size)}</span>}</>;
         const className = 'flex min-w-0 flex-1 items-center gap-3 px-4 py-3 hover:bg-[#3c3836]';
         return <div key={entry.path} className="flex items-center border-b border-[#3c3836] last:border-0">
           {entry.type === 'directory' ? <Link to={`/browse/${encodePath(entry.path)}`} className={className}>{content}</Link> : <a href={`/files/${encodePath(entry.path)}`} className={className}>{content}</a>}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { adminFetch } from '../adminFetch';
 
 type ServedFile = { id: number; name: string; size: number; folders: { id: number; name: string }[] };
 export function ServedPage() {
@@ -20,7 +21,7 @@ export function ServedPage() {
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true); setError('');
-    fetch('/api/served', { signal: abort.signal }).then(async response => {
+    adminFetch('/api/served', { signal: abort.signal }).then(async response => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? 'Could not load served files');
       setFiles(data.files); setSelected(new Set());
@@ -32,7 +33,7 @@ export function ServedPage() {
     if (busy || !removing.length) return;
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/served', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: removing }) });
+      const response = await adminFetch('/api/served', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: removing }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? 'Could not stop serving');
       setFiles(data.files); setSelected(new Set()); setRemoving([]);

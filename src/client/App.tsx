@@ -21,10 +21,15 @@ async function copyText(text: string) {
   textarea.style.position = 'fixed';
   textarea.style.opacity = '0';
   document.body.appendChild(textarea);
-  textarea.select();
-  const ok = document.execCommand('copy');
-  document.body.removeChild(textarea);
-  return ok;
+  try {
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
 }
 
 export function App() {
@@ -57,20 +62,30 @@ export function App() {
       </div>
       {sectionLink('/metadata', 'Metadata')}
       {sectionLink('/catalog', 'Catalog')}
-      <button
-        type="button"
-        onClick={() => void copyContentsUrl()}
-        title={`Copy ${contentsUrl}`}
-        aria-label={`Copy ${contentsUrl}`}
-        className={`ml-auto inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs transition-colors ${copyState === 'copied' ? 'border-[#b8bb26]/60 bg-[#32302f] text-[#b8bb26]' : copyState === 'error' ? 'border-[#fb4934]/60 text-[#fb4934]' : 'border-[#504945] text-[#928374] hover:border-[#665c54] hover:bg-[#32302f] hover:text-[#ebdbb2]'}`}
-      >
-        {copyState === 'copied' ? (
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-        ) : (
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-        )}
-        <span>{copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Copy failed' : 'contents.json'}</span>
-      </button>
+      <div className="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void copyContentsUrl()}
+          title={`Copy ${contentsUrl}`}
+          aria-label={`Copy ${contentsUrl}`}
+          className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs transition-colors ${copyState === 'copied' ? 'border-[#b8bb26]/60 bg-[#32302f] text-[#b8bb26]' : copyState === 'error' ? 'border-[#fb4934]/60 text-[#fb4934]' : 'border-[#504945] text-[#928374] hover:border-[#665c54] hover:bg-[#32302f] hover:text-[#ebdbb2]'}`}
+        >
+          {copyState === 'copied' ? (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          ) : (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          )}
+          <span>{copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Copy failed' : 'contents.json'}</span>
+        </button>
+        <form method="post" action="/logout">
+          <button
+            type="submit"
+            className="rounded border border-[#504945] px-2.5 py-1.5 text-xs text-[#928374] transition-colors hover:border-[#665c54] hover:bg-[#32302f] hover:text-[#ebdbb2]"
+          >
+            Sign out
+          </button>
+        </form>
+      </div>
     </nav>
     <Routes>
       <Route path="/catalog" element={<CatalogPage />} />

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { adminFetch } from '../adminFetch';
 
 type Entry = { id: number; name: string; parentId: number | null; type: 'file' | 'directory'; size: number };
 type Listing = { files: Entry[]; parent: Entry | null; breadcrumbs: { id: number; name: string }[]; cursor: string | null; total: number | null };
@@ -25,7 +26,7 @@ function RemoteBrowser({ folderId }: { folderId: string }) {
   async function fetchPage(signal: AbortSignal, cursor?: string): Promise<Listing> {
     const query = new URLSearchParams({ parent_id: folderId });
     if (cursor) query.set('cursor', cursor);
-    const response = await fetch(`/api/putio/files?${query}`, { signal });
+    const response = await adminFetch(`/api/putio/files?${query}`, { signal });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? 'Could not load files');
     return data;
@@ -36,7 +37,7 @@ function RemoteBrowser({ folderId }: { folderId: string }) {
     setLoading(true); setError(''); setListing(null); setSelected(new Set());
     void Promise.all([
       fetchPage(abort.signal),
-      fetch('/api/served', { signal: abort.signal }).then(async response => {
+      adminFetch('/api/served', { signal: abort.signal }).then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? 'Could not load served files');
         return data.files as { id: number }[];
@@ -60,7 +61,7 @@ function RemoteBrowser({ folderId }: { folderId: string }) {
     if (saving || !selected.size) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      const response = await fetch('/api/served', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...selected] }) });
+      const response = await adminFetch('/api/served', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...selected] }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? 'Could not serve selected files');
       setServed(new Set(data.files.map((file: { id: number }) => file.id)));

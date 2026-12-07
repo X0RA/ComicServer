@@ -21,11 +21,33 @@ export function allowedHosts(): Set<string> {
 export function trustedHost(request: Request, hosts?: Set<string>) {
   try { return (hosts ?? allowedHosts()).has(new URL(request.url).hostname.toLowerCase()); } catch { return false; }
 }
-export function sameOrigin(request: Request, publicBaseUrl = process.env.PUBLIC_BASE_URL): boolean {
+export function trustedForwardedProto(request: Request, trustProxy = process.env.TRUST_PROXY === 'true'): 'http' | 'https' | null {
+  if (!trustProxy) return null;
+  const proto = request.headers.get('x-forwarded-proto')?.split(',').map(v => v.trim().toLowerCase()).filter(Boolean).at(-1);
+  return proto === 'https' || proto === 'http' ? proto : null;
+}
+export function matchesRequestOrigin(candidateOrigin: string, request: Request, publicBaseUrl = process.env.PUBLIC_BASE_URL, trustProxy = process.env.TRUST_PROXY === 'true'): boolean {
+  try {
+    const reqUrl = new URL(request.url);
+    const proto = trustedForwardedProto(request, trustProxy);
+    const effectiveOrigin = proto ? `${proto}://${reqUrl.host}` : reqUrl.origin;
+    if (candidateOrigin === effectiveOrigin) return true;
+    const configured = publicBaseUrl?.trim();
+    if (configured) {
+      const pubUrl = new URL(configured);
+      if (candidateOrigin === pubUrl.origin && reqUrl.host === pubUrl.host) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+export function sameOrigin(request: Request, publicBaseUrl = process.env.PUBLIC_BASE_URL, trustProxy = process.env.TRUST_PROXY === 'true'): boolean {
+  const fetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return false;
   const origin = request.headers.get('origin');
   if (!origin) return true;
-  try { return origin === new URL(request.url).origin || (!!publicBaseUrl && origin === new URL(publicBaseUrl).origin && new URL(request.url).host === new URL(publicBaseUrl).host); }
-  catch { return false; }
+  return matchesRequestOrigin(origin, request, publicBaseUrl, trustProxy);
 }
 export class RequestError extends Error { constructor(message: string, public status: number) { super(message); } }
 export async function readJson(request: Request, maxBytes = 64_000): Promise<any> {

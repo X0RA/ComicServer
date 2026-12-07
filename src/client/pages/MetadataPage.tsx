@@ -2,12 +2,13 @@ import { useLibraryResource } from '../useLibraryResource';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ComicMetadata, MetadataOverride, SeriesMetadata } from '../../shared/metadata';
+import { adminFetch } from '../adminFetch';
 
 type Comic = { id: string; name: string; folder: string; displayName: string; metadata: ComicMetadata };
 const button = 'rounded border border-[#504945] px-3 py-2 text-xs hover:bg-[#3c3836] disabled:opacity-40';
 const input = 'w-full rounded border border-[#504945] bg-[#32302f] px-3 py-2 text-sm outline-none focus:border-[#b8bb26]';
 async function api(body?: unknown) {
-  const response = await fetch('/api/metadata', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const response = await adminFetch('/api/metadata', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Metadata request failed');
   return data;

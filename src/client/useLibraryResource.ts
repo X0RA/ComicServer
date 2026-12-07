@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AutoStatus } from '../shared/metadata';
+import { adminFetch } from './adminFetch';
 type Status = { automatic: AutoStatus | null; revision: string };
 
 // One request chain per view. A cheap revision poll fetches the full library only on change.
@@ -14,7 +15,7 @@ export function useLibraryResource<T>(path: string) {
     let previous: string | null = null;
     // Keep the current list mounted while refreshing.
     const read = async (url: string) => {
-      const response = await fetch(url, { signal: abort.signal, cache: 'no-cache' });
+      const response = await adminFetch(url, { signal: abort.signal, cache: 'no-cache' });
       if (!response.ok) throw new Error('Could not load the library');
       return response.json();
     };

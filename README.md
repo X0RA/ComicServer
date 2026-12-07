@@ -56,8 +56,14 @@ Copy `.env.example` to `.env` to customize settings:
 | `PUTIO_OAUTH_TOKEN` | *(empty)* | Optional put.io OAuth token for browsing and streaming remote `.cbz` files |
 | `METADATA_DB_PATH` | `.data/metadata.sqlite` | Override metadata SQLite database path |
 | `SERVED_DB_PATH` | `.data/served.sqlite` | Override put.io served-selections SQLite database path |
+| `AUTH_DB_PATH` | `.data/auth.sqlite` | Override admin auth & session SQLite database path |
+| `TRUST_PROXY` | `false` | Set to `true` behind a single trusted reverse proxy that appends the peer IP to `X-Forwarded-For` and sets `X-Forwarded-Proto` |
 
-> **Note:** The management UI and `/api/*` endpoints do not include built-in authentication. If exposing publicly, restrict `/api/*` at your reverse proxy (readers only need `/contents.json`, `/files/*`, and `/remote/*`).
+### Authentication
+
+On first launch, visiting the web UI redirects to `/setup` to create the single admin username and password (stored in `.data/auth.sqlite` with Argon2id). Once configured, `/setup` is permanently disabled and all admin pages, UI bundles, and `/api/*` endpoints require a valid session cookie via `/login`.
+
+Public comic reader endpoints (`/contents.json`, `/files/*`, and `/remote/*`) remain accessible without authentication. When running behind a TLS reverse proxy, set `PUBLIC_BASE_URL` (e.g. `https://comics.example.com`) and `TRUST_PROXY=true`—and ensure the server port is only reachable through that proxy so forwarded headers cannot be spoofed. Use `bun start` or Docker for authenticated deployments (`bun dev` runs Vite locally without gating client dev bundles).
 
 ## Development
 
